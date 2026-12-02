@@ -1,0 +1,11 @@
+# Text files are stored with LF endings, so a checkout on Linux (CI, Railway)
+# matches one on Windows. Binary files are never touched.
+* text=auto
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.db binary

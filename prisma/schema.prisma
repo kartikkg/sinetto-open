@@ -1,0 +1,1170 @@
+generator client {
+  provider        = "prisma-client-js"
+  // Lets the app use a Turso database through libSQL (see src/lib/db/client.ts).
+  previewFeatures = ["driverAdapters"]
+}
+
+// SQLite keeps local development dependency-free. It does not support Prisma
+// enums or scalar lists, so WatchStatus/NotificationType are stored as strings
+// (unions live in src/types) and TVShow.networks as a JSON string.
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// AUTH
+// ============================================================
+
+model User {
+  id              String    @id @default(cuid())
+  name            String?
+  email           String    @unique
+  emailVerified   DateTime?
+  image           String?
+  /// Lower-case handle. Having one is what makes someone part of the
+  /// community: without it (every account from before social features)
+  /// nothing about them is public.
+  username        String?   @unique
+  bio             String?
+  /// Watched titles, episode progress and ratings on the profile and in feeds.
+  activityPublic  Boolean   @default(true)
+  /// The watchlist ("My List") on the profile.
+  watchlistPublic Boolean   @default(true)
+  /// Set by a moderator: can't post, and their content is hidden.
+  suspendedAt     DateTime?
+  /// Secret for the private calendar feed (/api/calendar/<token>).
+  calendarToken   String?   @unique
+  /// URL of the profile banner (/api/banners/<id>?v=…).
+  bannerImage     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  accounts Account[]
+  sessions Session[]
+
+  watchlistItems    WatchlistItem[]
+  userMovies        UserMovie[]
+  userShows         UserShow[]
+  episodeProgress   EpisodeProgress[]
+  watchHistory      WatchHistory[]
+  ratings           Rating[]
+  reviews           Review[]
+  favorites         Favorite[]
+  followedPeople    FollowedPerson[]
+  notifications     Notification[]
+  notificationPrefs NotificationPreference[]
+  onboardingData    OnboardingData?
+  preferredGenres   UserGenre[]
+
+  lists              List[]               @relation("ListOwner")
+  listCollaborations ListCollaborator[]
+  listItemsAdded     ListItem[]           @relation("ListItemAddedBy")
+  listLikes          ListLike[]
+  listSaves          ListSave[]
+  reviewLikes        ReviewLike[]
+  comments           Comment[]
+  following          Follow[]             @relation("Following")
+  followers          Follow[]             @relation("Followers")
+  blocking           Block[]              @relation("Blocking")
+  blockedBy          Block[]              @relation("BlockedBy")
+  reportsFiled       Report[]
+  activities         Activity[]           @relation("ActivityActor")
+  activitiesAbout    Activity[]           @relation("ActivityTarget")
+  avatarImage        AvatarImage?
+  conversations      ConversationMember[]
+  messagesSent       Message[]
+  profileBanner      ProfileBanner?
+  profilePins        ProfilePin[]
+  privateNotes       PrivateNote[]
+  rewatches          Rewatch[]
+  posts              Post[]
+  postLikes          PostLike[]
+  reposts            Repost[]
+  postMentions       PostMention[]
+  reactions          Reaction[]
+  clubsCreated       Club[]               @relation("ClubCreator")
+  clubMemberships    ClubMember[]
+  clubPicks          ClubPick[]           @relation("ClubPicker")
+  challengeEntries   ChallengeEntry[]
+  badges             Badge[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ============================================================
+// CONTENT
+// ============================================================
+
+model Genre {
+  id        Int    @id // TMDB genre ID
+  name      String
+  mediaType String // 'movie' | 'tv'
+
+  movies     MovieGenre[]
+  shows      ShowGenre[]
+  userGenres UserGenre[]
+
+  @@unique([id, mediaType])
+}
+
+model Movie {
+  id               String    @id @default(cuid())
+  externalId       String // TMDB movie ID
+  externalSource   String    @default("tmdb")
+  title            String
+  originalTitle    String?
+  overview         String?
+  posterPath       String?
+  backdropPath     String?
+  releaseDate      DateTime?
+  runtime          Int? // minutes
+  status           String? // Released, In Production, etc.
+  tagline          String?
+  voteAverage      Float?
+  voteCount        Int?
+  popularity       Float?
+  adult            Boolean   @default(false)
+  budget           BigInt?
+  revenue          BigInt?
+  originalLanguage String?
+  imdbId           String?
+  imdbRating       Float? // from OMDb, cached to stay inside its rate limit
+  imdbVotes        Int?
+  imdbRatingAt     DateTime?
+  trailerKey       String? // YouTube video key
+  /// When cast and crew were stored (MovieCast), for stats on directors and actors.
+  creditsSyncedAt  DateTime?
+  lastSyncedAt     DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  genres         MovieGenre[]
+  cast           MovieCast[]
+  watchlistItems WatchlistItem[]
+  userMovies     UserMovie[]
+  watchHistory   WatchHistory[]
+  ratings        Rating[]
+  reviews        Review[]
+  favorites      Favorite[]
+  listItems      ListItem[]
+  activities     Activity[]
+  profilePins    ProfilePin[]
+  privateNotes   PrivateNote[]
+  rewatches      Rewatch[]
+  posts          Post[]
+  reactions      Reaction[]
+  clubPicks      ClubPick[]
+
+  @@unique([externalId, externalSource])
+  @@index([externalId])
+  @@index([releaseDate])
+  @@index([popularity])
+}
+
+model TVShow {
+  id               String    @id @default(cuid())
+  externalId       String // TMDB show ID
+  externalSource   String    @default("tmdb")
+  name             String
+  originalName     String?
+  overview         String?
+  posterPath       String?
+  backdropPath     String?
+  firstAirDate     DateTime?
+  lastAirDate      DateTime?
+  status           String? // Returning Series, Ended, Cancelled, etc.
+  type             String? // Scripted, Reality, etc.
+  voteAverage      Float?
+  voteCount        Int?
+  popularity       Float?
+  imdbId           String?
+  imdbRating       Float? // from OMDb, cached to stay inside its rate limit
+  imdbVotes        Int?
+  imdbRatingAt     DateTime?
+  numberOfSeasons  Int?
+  numberOfEpisodes Int?
+  originalLanguage String?
+  networks         String    @default("[]") // JSON-encoded array of network names
+  trailerKey       String?
+  /// When cast and creators were stored (ShowCast).
+  creditsSyncedAt  DateTime?
+  lastSyncedAt     DateTime  @default(now())
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  genres          ShowGenre[]
+  seasons         Season[]
+  cast            ShowCast[]
+  watchlistItems  WatchlistItem[]
+  userShows       UserShow[]
+  watchHistory    WatchHistory[]
+  ratings         Rating[]
+  reviews         Review[]
+  favorites       Favorite[]
+  episodeProgress EpisodeProgress[]
+  listItems       ListItem[]
+  activities      Activity[]
+  profilePins     ProfilePin[]
+  privateNotes    PrivateNote[]
+  rewatches       Rewatch[]
+  posts           Post[]
+  reactions       Reaction[]
+  clubPicks       ClubPick[]
+
+  @@unique([externalId, externalSource])
+  @@index([externalId])
+  @@index([popularity])
+}
+
+model Season {
+  id           String    @id @default(cuid())
+  showId       String
+  externalId   String? // TMDB season ID
+  seasonNumber Int
+  name         String?
+  overview     String?
+  posterPath   String?
+  airDate      DateTime?
+  episodeCount Int?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  show     TVShow    @relation(fields: [showId], references: [id], onDelete: Cascade)
+  episodes Episode[]
+
+  @@unique([showId, seasonNumber])
+  @@index([showId])
+}
+
+model Episode {
+  id            String    @id @default(cuid())
+  seasonId      String
+  showId        String
+  externalId    String? // TMDB episode ID
+  episodeNumber Int
+  seasonNumber  Int
+  name          String?
+  overview      String?
+  stillPath     String?
+  airDate       DateTime?
+  runtime       Int? // minutes
+  voteAverage   Float?
+  voteCount     Int?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  season          Season            @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  episodeProgress EpisodeProgress[]
+  watchHistory    WatchHistory[]
+  ratings         Rating[]
+
+  @@unique([seasonId, episodeNumber])
+  @@index([showId])
+  @@index([airDate])
+}
+
+model Person {
+  id             String    @id @default(cuid())
+  externalId     String // TMDB person ID
+  externalSource String    @default("tmdb")
+  name           String
+  biography      String?
+  profilePath    String?
+  birthday       DateTime?
+  deathday       DateTime?
+  placeOfBirth   String?
+  popularity     Float?
+  knownForDept   String?
+  lastSyncedAt   DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  movieCast MovieCast[]
+  showCast  ShowCast[]
+  followers FollowedPerson[]
+
+  @@unique([externalId, externalSource])
+  @@index([externalId])
+}
+
+model MovieCast {
+  id         String  @id @default(cuid())
+  movieId    String
+  personId   String
+  character  String?
+  order      Int?
+  department String? // 'Acting', 'Directing', 'Writing', etc.
+  job        String? // specific job title
+  creditId   String?
+
+  movie  Movie  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([movieId, personId, department, job])
+  @@index([movieId])
+  @@index([personId])
+}
+
+model ShowCast {
+  id         String  @id @default(cuid())
+  showId     String
+  personId   String
+  character  String?
+  order      Int?
+  department String?
+  job        String?
+  creditId   String?
+
+  show   TVShow @relation(fields: [showId], references: [id], onDelete: Cascade)
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([showId, personId, department, job])
+  @@index([showId])
+  @@index([personId])
+}
+
+model MovieGenre {
+  movieId String
+  genreId Int
+
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  genre Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([movieId, genreId])
+}
+
+model ShowGenre {
+  showId  String
+  genreId Int
+
+  show  TVShow @relation(fields: [showId], references: [id], onDelete: Cascade)
+  genre Genre  @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([showId, genreId])
+}
+
+// ============================================================
+// USER CONTENT INTERACTIONS
+// ============================================================
+
+model WatchlistItem {
+  id        String   @id @default(cuid())
+  userId    String
+  movieId   String?
+  showId    String?
+  addedAt   DateTime @default(now())
+  sortOrder Int?
+
+  user  User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie?  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  show  TVShow? @relation(fields: [showId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, movieId])
+  @@unique([userId, showId])
+  @@index([userId])
+}
+
+model UserMovie {
+  id           String    @id @default(cuid())
+  userId       String
+  movieId      String
+  status       String    @default("WATCHLIST")
+  watchedAt    DateTime?
+  rewatchCount Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, movieId])
+  @@index([userId])
+}
+
+model UserShow {
+  id              String    @id @default(cuid())
+  userId          String
+  showId          String
+  status          String    @default("WATCHLIST")
+  currentSeasonN  Int?
+  currentEpisodeN Int?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  show TVShow @relation(fields: [showId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, showId])
+  @@index([userId])
+}
+
+model EpisodeProgress {
+  id        String    @id @default(cuid())
+  userId    String
+  episodeId String
+  showId    String
+  watched   Boolean   @default(false)
+  watchedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  episode Episode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  show    TVShow  @relation(fields: [showId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, episodeId])
+  @@index([userId, showId])
+}
+
+model WatchHistory {
+  id        String   @id @default(cuid())
+  userId    String
+  movieId   String?
+  showId    String?
+  episodeId String?
+  watchedAt DateTime @default(now())
+  isRewatch Boolean  @default(false)
+  notes     String?
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie   Movie?   @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  show    TVShow?  @relation(fields: [showId], references: [id], onDelete: Cascade)
+  episode Episode? @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  // One history entry per user per episode and per movie, enforced by the
+  // database so repeated or concurrent "mark watched" requests can't duplicate
+  // it. NULLs are distinct in these indexes, so movie rows don't collide on
+  // episodeId and vice versa. Supporting rewatches would mean revisiting this.
+  @@unique([userId, episodeId])
+  @@unique([userId, movieId])
+  @@index([userId])
+  @@index([userId, watchedAt])
+}
+
+model Rating {
+  id        String   @id @default(cuid())
+  userId    String
+  movieId   String?
+  showId    String?
+  episodeId String?
+  value     Float // 1-10 with 0.5 increments
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie   Movie?   @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  show    TVShow?  @relation(fields: [showId], references: [id], onDelete: Cascade)
+  episode Episode? @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, movieId])
+  @@unique([userId, showId])
+  @@unique([userId, episodeId])
+  @@index([userId])
+}
+
+model Review {
+  id               String   @id @default(cuid())
+  userId           String
+  movieId          String?
+  showId           String?
+  content          String
+  containsSpoilers Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user  User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie?  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  show  TVShow? @relation(fields: [showId], references: [id], onDelete: Cascade)
+
+  likes      ReviewLike[]
+  comments   Comment[]
+  activities Activity[]
+
+  @@unique([userId, movieId])
+  @@unique([userId, showId])
+  @@index([userId])
+  @@index([movieId, createdAt])
+  @@index([showId, createdAt])
+}
+
+model Favorite {
+  id        String   @id @default(cuid())
+  userId    String
+  movieId   String?
+  showId    String?
+  personId  String?
+  createdAt DateTime @default(now())
+
+  user  User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie?  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  show  TVShow? @relation(fields: [showId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, movieId])
+  @@unique([userId, showId])
+  @@unique([userId, personId])
+  @@index([userId])
+}
+
+model FollowedPerson {
+  id        String   @id @default(cuid())
+  userId    String
+  personId  String
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, personId])
+  @@index([userId])
+}
+
+// ============================================================
+// NOTIFICATIONS
+// ============================================================
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  title     String
+  body      String
+  imageUrl  String?
+  linkUrl   String?
+  /// Who caused it, for social notifications (a follow, a like, a comment).
+  actorId   String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+  @@index([userId, createdAt])
+}
+
+model NotificationPreference {
+  id      String  @id @default(cuid())
+  userId  String
+  type    String
+  enabled Boolean @default(true)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type])
+}
+
+// ============================================================
+// ONBOARDING & PREFERENCES
+// ============================================================
+
+model UserGenre {
+  userId  String
+  genreId Int
+  weight  Float  @default(1.0)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  genre Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([userId, genreId])
+}
+
+model OnboardingData {
+  id          String    @id @default(cuid())
+  userId      String    @unique
+  completed   Boolean   @default(false)
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================
+// SOCIAL
+// ============================================================
+
+model Follow {
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+
+  follower  User @relation("Following", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("Followers", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followingId])
+}
+
+/// A block hides each person from the other and removes follows both ways.
+model Block {
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+
+  blocker User @relation("Blocking", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlockedBy", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+model List {
+  id          String   @id @default(cuid())
+  ownerId     String
+  title       String
+  description String?
+  visibility  String   @default("PUBLIC") // PUBLIC | PRIVATE
+  /// Numbered, like a top 10.
+  ranked      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner         User               @relation("ListOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  items         ListItem[]
+  collaborators ListCollaborator[]
+  likes         ListLike[]
+  saves         ListSave[]
+  comments      Comment[]
+  posts         Post[]
+  activities    Activity[]
+
+  @@index([ownerId, updatedAt])
+  @@index([visibility, updatedAt])
+}
+
+model ListItem {
+  id        String   @id @default(cuid())
+  listId    String
+  movieId   String?
+  showId    String?
+  /// Fractional, so moving an item only rewrites that item.
+  position  Float
+  note      String?
+  addedById String?
+  addedAt   DateTime @default(now())
+
+  list    List    @relation(fields: [listId], references: [id], onDelete: Cascade)
+  movie   Movie?  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  show    TVShow? @relation(fields: [showId], references: [id], onDelete: Cascade)
+  addedBy User?   @relation("ListItemAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
+
+  @@unique([listId, movieId])
+  @@unique([listId, showId])
+  @@index([listId, position])
+}
+
+/// People invited to edit someone else's list.
+model ListCollaborator {
+  listId    String
+  userId    String
+  status    String   @default("INVITED") // INVITED | ACCEPTED
+  createdAt DateTime @default(now())
+
+  list List @relation(fields: [listId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([listId, userId])
+  @@index([userId, status])
+}
+
+model ListLike {
+  userId    String
+  listId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  list List @relation(fields: [listId], references: [id], onDelete: Cascade)
+
+  @@id([userId, listId])
+  @@index([listId, createdAt])
+}
+
+/// Following a list, like saving someone's playlist.
+model ListSave {
+  userId    String
+  listId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  list List @relation(fields: [listId], references: [id], onDelete: Cascade)
+
+  @@id([userId, listId])
+  @@index([listId])
+}
+
+model ReviewLike {
+  userId    String
+  reviewId  String
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@id([userId, reviewId])
+  @@index([reviewId])
+}
+
+/// On a list or a review (exactly one of listId, reviewId). Replies are one
+/// level deep: a reply to a reply belongs to the same top-level comment.
+model Comment {
+  id        String   @id @default(cuid())
+  authorId  String
+  listId    String?
+  reviewId  String?
+  parentId  String?
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  author  User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  list    List?     @relation(fields: [listId], references: [id], onDelete: Cascade)
+  review  Review?   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  parent  Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies Comment[] @relation("CommentReplies")
+
+  @@index([listId, createdAt])
+  @@index([reviewId, createdAt])
+  @@index([authorId])
+  @@index([parentId])
+}
+
+model Report {
+  id         String    @id @default(cuid())
+  reporterId String
+  targetType String // USER | LIST | REVIEW | COMMENT
+  targetId   String
+  reason     String // SPAM | HARASSMENT | HATE | SPOILERS | INAPPROPRIATE | OTHER
+  details    String?
+  status     String    @default("OPEN") // OPEN | ACTIONED | DISMISSED
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+
+  reporter User @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@unique([reporterId, targetType, targetId])
+  @@index([status, createdAt])
+}
+
+/// What people did, for profiles and the feed. Written when it happens;
+/// privacy (activityPublic, list visibility, blocks) is applied when read, so
+/// changing a setting also covers everything already recorded.
+model Activity {
+  id           String   @id @default(cuid())
+  actorId      String
+  type         String // WATCHED_MOVIE | WATCHED_EPISODES | RATED | REVIEWED | CREATED_LIST | ADDED_TO_LIST | LIKED_LIST | LIKED_REVIEW | FOLLOWED
+  movieId      String?
+  showId       String?
+  listId       String?
+  reviewId     String?
+  targetUserId String?
+  /// Small JSON details: episode counts, a rating value.
+  data         String?
+  createdAt    DateTime @default(now())
+
+  actor      User    @relation("ActivityActor", fields: [actorId], references: [id], onDelete: Cascade)
+  targetUser User?   @relation("ActivityTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+  movie      Movie?  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  show       TVShow? @relation(fields: [showId], references: [id], onDelete: Cascade)
+  list       List?   @relation(fields: [listId], references: [id], onDelete: Cascade)
+  review     Review? @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@index([actorId, createdAt])
+  @@index([createdAt])
+}
+
+/// An uploaded profile photo, re-encoded on the server (which also strips
+/// location and camera metadata). User.image points at its URL.
+model AvatarImage {
+  userId    String   @id
+  data      Bytes
+  mimeType  String
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================
+// MESSAGES
+// ============================================================
+
+/// A private conversation between two people.
+model Conversation {
+  id            String   @id @default(cuid())
+  /// The two member ids, sorted and joined, so a pair only ever has one conversation.
+  pairKey       String   @unique
+  createdAt     DateTime @default(now())
+  lastMessageAt DateTime @default(now())
+
+  members  ConversationMember[]
+  messages Message[]
+
+  @@index([lastMessageAt])
+}
+
+model ConversationMember {
+  conversationId String
+  userId         String
+  /// Their messages after this are unread.
+  lastReadAt     DateTime  @default(now())
+  /// False while it's a request: started by someone they don't follow, and not yet replied to or accepted.
+  accepted       Boolean   @default(true)
+  /// Deleted for them: messages before this aren't shown to them.
+  clearedAt      DateTime?
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  senderId       String
+  body           String
+  /// Something shared with it: "movie:<tmdb id>", "tv:<tmdb id>" or "list:<id>".
+  attachment     String?
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+// ============================================================
+// PROFILE EXTRAS AND NOTES
+// ============================================================
+
+/// The profile banner image, re-encoded to WebP like avatars.
+model ProfileBanner {
+  userId    String   @id
+  data      Bytes
+  mime      String
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Up to four favourites pinned to the top of a profile, in order.
+model ProfilePin {
+  userId   String
+  position Int
+  movieId  String?
+  showId   String?
+
+  user  User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie?  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  show  TVShow? @relation(fields: [showId], references: [id], onDelete: Cascade)
+
+  @@id([userId, position])
+}
+
+/// A note only its author can see, one per title.
+model PrivateNote {
+  id        String   @id @default(cuid())
+  userId    String
+  movieId   String?
+  showId    String?
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie?  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  show  TVShow? @relation(fields: [showId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, movieId])
+  @@unique([userId, showId])
+}
+
+/// Each time a film was watched again after the first watch (the first stays in WatchHistory).
+/// A film, a season or a whole series watched again.
+model Rewatch {
+  id           String   @id @default(cuid())
+  userId       String
+  movieId      String?
+  showId       String?
+  /// For a series: the season rewatched, or null for the whole series.
+  seasonNumber Int?
+  watchedAt    DateTime @default(now())
+
+  user  User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie?  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  show  TVShow? @relation(fields: [showId], references: [id], onDelete: Cascade)
+
+  @@index([userId, watchedAt])
+  @@index([userId, movieId])
+  @@index([userId, showId])
+}
+
+/// A sign-in that has been signed out. Sessions are signed cookies, so one
+/// can't be deleted; a copy handed back by a request that was in flight at
+/// sign-out would otherwise still work. Its id (the token's `sid`) is kept
+/// here until the cookie would have expired anyway.
+model EndedSession {
+  sid     String   @id
+  endedAt DateTime @default(now())
+
+  @@index([endedAt])
+}
+
+// ─── Community: posts, reactions, clubs, challenges ───────────────────────────
+
+/// Something a member says: a thought, a question, a reply or a quote. It can
+/// be about a film, a series, an episode or a list, and be posted in a club.
+model Post {
+  id            String    @id @default(cuid())
+  authorId      String
+  body          String
+  spoiler       Boolean   @default(false)
+  movieId       String?
+  showId        String?
+  /// With showId: the episode it's about, for episode discussions.
+  seasonNumber  Int?
+  episodeNumber Int?
+  listId        String?
+  clubId        String?
+  /// A reply: the post it answers, and the post its thread started from.
+  parentId      String?
+  rootId        String?
+  /// Set for replies, and stays set if the post above is later deleted
+  /// outright (an account deleted), so a reply never passes for a new post.
+  isReply       Boolean   @default(false)
+  /// Quoting another post.
+  quoteOfId     String?
+  createdAt     DateTime  @default(now())
+  /// Deleted by its author, or taken down by a moderator. Kept (without its
+  /// text) so the replies under it still make sense.
+  deletedAt     DateTime?
+  removedAt     DateTime?
+
+  author   User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  movie    Movie?        @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  show     TVShow?       @relation(fields: [showId], references: [id], onDelete: Cascade)
+  list     List?         @relation(fields: [listId], references: [id], onDelete: SetNull)
+  club     Club?         @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  parent   Post?         @relation("PostReplies", fields: [parentId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  replies  Post[]        @relation("PostReplies")
+  root     Post?         @relation("PostThread", fields: [rootId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  thread   Post[]        @relation("PostThread")
+  quoteOf  Post?         @relation("PostQuotes", fields: [quoteOfId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  quotes   Post[]        @relation("PostQuotes")
+  likes    PostLike[]
+  reposts  Repost[]
+  mentions PostMention[]
+  tags     PostTag[]
+
+  @@index([authorId, createdAt])
+  @@index([createdAt])
+  @@index([parentId, createdAt])
+  @@index([rootId, createdAt])
+  @@index([movieId, createdAt])
+  @@index([showId, createdAt])
+  @@index([clubId, createdAt])
+  @@index([quoteOfId])
+}
+
+model PostLike {
+  userId    String
+  postId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+  @@index([postId])
+}
+
+/// Sharing someone's post with your followers, as it is.
+model Repost {
+  userId    String
+  postId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+  @@index([postId])
+  @@index([userId, createdAt])
+}
+
+/// Someone @mentioned in a post.
+model PostMention {
+  postId String
+  userId String
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+  @@index([userId])
+}
+
+/// A #tag in a post, lower-case, without the #.
+model PostTag {
+  postId    String
+  tag       String
+  createdAt DateTime @default(now())
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([postId, tag])
+  @@index([tag, createdAt])
+  @@index([createdAt])
+}
+
+/// A one-tap reaction to a film or an episode: loved it, mind-blown, cried...
+model Reaction {
+  userId        String
+  /// "movie:<id>" or "episode:<showId>:<season>:<episode>": one per person per thing.
+  target        String
+  movieId       String?
+  showId        String?
+  seasonNumber  Int?
+  episodeNumber Int?
+  kind          String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user  User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movie Movie?  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  show  TVShow? @relation(fields: [showId], references: [id], onDelete: Cascade)
+
+  @@id([userId, target])
+  @@index([target, kind])
+}
+
+/// A community around a genre, a director or a theme, with its own posts and
+/// a film or series picked each week to watch together.
+model Club {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  description String   @default("")
+  /// What it's about, shown as a tag ("Horror", "Kurosawa", "A24").
+  topic       String?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  createdBy User?        @relation("ClubCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  members   ClubMember[]
+  posts     Post[]
+  picks     ClubPick[]
+
+  @@index([createdAt])
+}
+
+model ClubMember {
+  clubId   String
+  userId   String
+  /// OWNER | MOD | MEMBER
+  role     String   @default("MEMBER")
+  joinedAt DateTime @default(now())
+
+  club Club @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([clubId, userId])
+  @@index([userId])
+}
+
+/// The club's watch for a week.
+model ClubPick {
+  id         String   @id @default(cuid())
+  clubId     String
+  movieId    String?
+  showId     String?
+  /// The Monday the week starts ("YYYY-MM-DD").
+  weekOf     String
+  note       String?
+  pickedById String?
+  createdAt  DateTime @default(now())
+
+  club     Club    @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  movie    Movie?  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  show     TVShow? @relation(fields: [showId], references: [id], onDelete: Cascade)
+  pickedBy User?   @relation("ClubPicker", fields: [pickedById], references: [id], onDelete: SetNull)
+
+  @@unique([clubId, weekOf])
+}
+
+/// A watching goal anyone can join: "52 films in 2026", "31 horror films in October".
+model Challenge {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  title       String
+  description String
+  /// FILMS | EPISODES | GENRE_FILMS | REVIEWS
+  kind        String
+  target      Int
+  /// For GENRE_FILMS: the genre's name as TMDB gives it.
+  genre       String?
+  /// Calendar dates, inclusive ("YYYY-MM-DD").
+  startsOn    String
+  endsOn      String
+  createdAt   DateTime @default(now())
+
+  entries ChallengeEntry[]
+}
+
+model ChallengeEntry {
+  challengeId String
+  userId      String
+  joinedAt    DateTime  @default(now())
+  completedAt DateTime?
+
+  challenge Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([challengeId, userId])
+  @@index([userId])
+}
+
+/// A badge someone has earned (the kinds are defined in lib/community/badges.ts).
+model Badge {
+  userId    String
+  key       String
+  awardedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, key])
+}

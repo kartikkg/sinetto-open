@@ -1,0 +1,454 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Cinema black with a faint blue cast: deeper than a flat grey, and the
+       artwork's ambient light reads more richly against it. */
+    --background: 228 20% 4.5%;
+    --foreground: 0 0% 100%;
+    --card: 228 14% 9%;
+    --card-foreground: 0 0% 100%;
+    --popover: 228 16% 8%;
+    --popover-foreground: 0 0% 100%;
+    --primary: 38 96% 54%;
+    --primary-foreground: 0 0% 8%;
+    --secondary: 228 12% 14%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 228 12% 12%;
+    --muted-foreground: 228 8% 68%;
+    --accent: 228 12% 17%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 228 12% 16%;
+    --input: 228 12% 18%;
+    --ring: 38 96% 54%;
+    --radius: 0.625rem;
+    --chart-1: 38 96% 54%;
+    --chart-2: 0 0% 70%;
+    --chart-3: 30 80% 55%;
+    --chart-4: 280 65% 60%;
+    --chart-5: 160 60% 45%;
+    --sidebar-background: 228 20% 4.5%;
+    --sidebar-foreground: 0 0% 100%;
+    --sidebar-primary: 38 96% 54%;
+    --sidebar-primary-foreground: 0 0% 8%;
+    --sidebar-accent: 228 12% 17%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 228 12% 16%;
+    --sidebar-ring: 38 96% 54%;
+  }
+
+  .light {
+    --background: 0 0% 98%;
+    --foreground: 224 71% 4%;
+    --card: 0 0% 100%;
+    --card-foreground: 224 71% 4%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 71% 4%;
+    --primary: 210 100% 47%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 214 32% 91%;
+    --secondary-foreground: 224 71% 4%;
+    --muted: 214 32% 91%;
+    --muted-foreground: 215 16% 47%;
+    --accent: 214 32% 91%;
+    --accent-foreground: 224 71% 4%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 32% 91%;
+    --input: 214 32% 91%;
+    --ring: 210 100% 47%;
+    --sidebar-background: 214 32% 96%;
+    --sidebar-foreground: 224 71% 4%;
+    --sidebar-primary: 210 100% 47%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 214 32% 91%;
+    --sidebar-accent-foreground: 224 71% 4%;
+    --sidebar-border: 214 32% 88%;
+    --sidebar-ring: 210 100% 47%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    /* No contextual alternates: Inter's turn "8x6" into "8×6" and "->" into an
+       arrow, so handles, posts and titles wouldn't show as they were typed. */
+    font-feature-settings: "rlig" 1, "calt" 0;
+    /* Stops iOS from re-scaling text on orientation change */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+  /* Removes the grey flash Android/iOS paint over tapped links */
+  a,
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Inputs below 16px make iOS Safari zoom the viewport on focus */
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1rem);
+  }
+}
+
+@layer utilities {
+  .poster-aspect {
+    aspect-ratio: 2 / 3;
+  }
+  .backdrop-aspect {
+    aspect-ratio: 16 / 9;
+  }
+  .still-aspect {
+    aspect-ratio: 16 / 9;
+  }
+  .line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .line-clamp-3 {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+  .gradient-mask-right {
+    mask-image: linear-gradient(to right, black 80%, transparent 100%);
+  }
+  .billboard-text-shadow {
+    text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.45);
+  }
+  /* Netflix-style hollow numeral for Top 10 rows */
+  /* `svh` tracks the small viewport, so a collapsing mobile address bar cannot
+     resize the hero mid-scroll. `vh` stays first as the fallback. */
+  .billboard-h {
+    height: 78vh;
+    height: 78svh;
+    min-height: 460px;
+  }
+  @media (min-width: 640px) {
+    .billboard-h {
+      height: 85vh;
+      height: 85svh;
+      min-height: 520px;
+    }
+  }
+  .detail-hero-h {
+    height: 68vh;
+    height: 68svh;
+    min-height: 440px;
+  }
+  @media (min-width: 640px) {
+    .detail-hero-h {
+      height: 75vh;
+      height: 75svh;
+      min-height: 480px;
+    }
+  }
+  /* Notch / home-indicator clearance on iOS and Android gesture bars */
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .mb-safe {
+    margin-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* Shimmer skeleton animation */
+.skeleton {
+  @apply relative overflow-hidden bg-muted;
+}
+.skeleton::after {
+  content: "";
+  @apply absolute inset-0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.04) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after {
+    animation: none;
+  }
+}
+
+/* Wrapped: the bar filling while a slide is up. Pausing sets animation-play-state. */
+@keyframes wrapped-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.wrapped-progress {
+  animation-name: wrapped-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+/* ── Social motion ──────────────────────────────────────────────────────────
+   CSS rather than JS, so server-rendered content animates on first paint
+   without waiting for the motion library to load. `backwards` fill only holds
+   the start frame during the delay and releases the element afterwards, so
+   hover transforms on it keep working. Everything is off for reduced motion. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes float-y {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@keyframes flash-highlight {
+  0%,
+  35% {
+    background-color: hsl(var(--primary) / 0.16);
+    box-shadow: 0 0 0 6px hsl(var(--primary) / 0.16);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+@keyframes soft-pulse {
+  0% {
+    box-shadow: 0 0 0 0 hsl(var(--primary) / 0.55);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 7px hsl(var(--primary) / 0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rise-in {
+    animation: rise-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  /* Children cascade in, a beat apart; past the twelfth they arrive together. */
+  .stagger > * {
+    animation: rise-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: 540ms;
+  }
+  .stagger > :nth-child(1) { animation-delay: 0ms; }
+  .stagger > :nth-child(2) { animation-delay: 45ms; }
+  .stagger > :nth-child(3) { animation-delay: 90ms; }
+  .stagger > :nth-child(4) { animation-delay: 135ms; }
+  .stagger > :nth-child(5) { animation-delay: 180ms; }
+  .stagger > :nth-child(6) { animation-delay: 225ms; }
+  .stagger > :nth-child(7) { animation-delay: 270ms; }
+  .stagger > :nth-child(8) { animation-delay: 315ms; }
+  .stagger > :nth-child(9) { animation-delay: 360ms; }
+  .stagger > :nth-child(10) { animation-delay: 405ms; }
+  .stagger > :nth-child(11) { animation-delay: 450ms; }
+  .stagger > :nth-child(12) { animation-delay: 495ms; }
+
+  .grow-x {
+    transform-origin: left;
+    animation: grow-x 0.8s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(var(--i, 0) * 80ms + 150ms);
+  }
+  .float-y {
+    animation: float-y 3.6s ease-in-out infinite;
+  }
+  .flash-highlight {
+    animation: flash-highlight 2.6s ease-out;
+  }
+  .soft-pulse {
+    animation: soft-pulse 2.2s ease-out infinite;
+  }
+
+  /* List covers: on hover the posters lift one after another, fanning a little. */
+  .poster-fan > * {
+    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    transition-delay: calc(var(--i, 0) * 35ms);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .group:hover .poster-fan > * {
+      transform: translateY(-5%) rotate(calc((var(--i, 0) - 1.5) * 2.5deg));
+    }
+  }
+}
+
+/* ── Ambient light (components/ambient) ────────────────────────────────────
+   A title's artwork, small and heavily blurred, glowing behind the page.
+   The blur is drawn on a layer half the width and then scaled up: blurring
+   a small layer is cheap, and the scale spreads the glow wider still. */
+.ambient-glow {
+  position: absolute;
+  top: 0;
+  left: 25%;
+  right: 25%;
+  height: 50%;
+  transform: scale(2.4);
+  transform-origin: 50% 0%;
+  filter: blur(34px) saturate(1.7) brightness(0.9);
+  opacity: 0.6;
+}
+/* Fixed behind every page (the root layout's AmbientProvider): a page's own
+   artwork, the card being hovered, or the aurora. */
+.ambient-stage {
+  -webkit-mask-image: radial-gradient(ellipse 120% 85% at 50% 0%, #000 35%, transparent 100%);
+  mask-image: radial-gradient(ellipse 120% 85% at 50% 0%, #000 35%, transparent 100%);
+}
+.ambient-stage .ambient-glow {
+  height: 60%;
+  opacity: 0.6;
+  filter: blur(34px) saturate(1.8) brightness(1);
+}
+.ambient-fade-in {
+  animation: ambient-in 0.9s ease-out both;
+}
+/* The light of a page with no artwork of its own: soft pools of amber,
+   deep blue and a little teal, drifting very slowly. */
+.ambient-aurora {
+  position: absolute;
+  inset: -15% -15% auto -15%;
+  height: 95%;
+  background:
+    radial-gradient(38% 48% at 18% 22%, hsl(38 96% 54% / 0.28), transparent 70%),
+    radial-gradient(42% 52% at 82% 12%, hsl(232 85% 62% / 0.3), transparent 70%),
+    radial-gradient(34% 40% at 56% 48%, hsl(188 80% 45% / 0.13), transparent 70%);
+  animation: aurora-drift 48s ease-in-out infinite alternate;
+  transition: opacity 0.9s ease-out;
+}
+/* Under a page's own artwork, the aurora stays as a faint base. */
+.ambient-aurora--dim {
+  opacity: 0.55;
+}
+/* The artwork's light, added to the aurora: dark parts add nothing. */
+.ambient-art {
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: screen;
+  transition: opacity 0.9s ease-out;
+}
+.ambient-art--off {
+  opacity: 0;
+}
+@keyframes aurora-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(3%, 2%, 0) scale(1.06);
+  }
+  100% {
+    transform: translate3d(-3%, 1%, 0) scale(1.03);
+  }
+}
+@keyframes ambient-in {
+  from {
+    opacity: 0;
+  }
+}
+/* A poster's halo: a blurred copy just below it, a little larger. */
+.poster-glow {
+  transform: translateY(6%) scale(1.06);
+  filter: blur(28px) saturate(1.6);
+  opacity: 0.75;
+}
+/* A card's own glow, shown on hover (desktop) by the card itself. */
+.card-glow {
+  position: absolute;
+  inset: 4% 2% -4%;
+  z-index: -1;
+  filter: blur(18px) saturate(1.7);
+  opacity: 0;
+  transition: opacity 0.45s ease-out;
+  pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .group\/card:hover .card-glow,
+  .group:hover .card-glow {
+    opacity: 0.7;
+  }
+}
+/* A hero image that fades out into whatever is behind it (the ambient light). */
+.fade-out-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+}
+/* Panels and secondary surfaces are see-through by default, so the page's
+   ambient light glows through them. No backdrop blur is needed: the light
+   behind is already soft. (Unlayered, so these come after Tailwind's own
+   utilities; an explicit modifier such as bg-card/90 still wins.) */
+.bg-card {
+  --tw-bg-opacity: 0.6;
+}
+.bg-secondary {
+  --tw-bg-opacity: 0.72;
+}
+/* Frosted glass, for the bars that float over the page. */
+.glass {
+  background-color: hsl(var(--background) / 0.62);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+}
+/* A whisper of film grain over everything: it shows in the artwork's mid-tones
+   and leaves blacks alone (soft-light doesn't lift them). */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  pointer-events: none;
+  opacity: 0.08;
+  mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+@media (prefers-reduced-motion: reduce) {
+  .ambient-fade-in,
+  .ambient-aurora {
+    animation: none;
+  }
+  .card-glow {
+    transition: none;
+  }
+}

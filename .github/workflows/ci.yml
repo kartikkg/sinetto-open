@@ -1,0 +1,99 @@
+# Checks every push to main and every pull request: types, lint, unit tests, a
+# production build, then the end-to-end suites against that build running on a
+# throwaway database. Railway deploys main only after this passes ("Wait for
+# CI" in the service's settings), so a red run never reaches the live site.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to the same branch cancels the run still going for the old one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Check, build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Settings for this run only: a database that's thrown away afterwards,
+      # and the moderator account the end-to-end tests create.
+      DATABASE_URL: file:./ci.db
+      # A public https address, while the server listens on localhost:3000, as
+      # on Railway. Auth.js's middleware sees requests at this address, so a
+      # bug that only shows behind a real domain shows here too.
+      AUTH_URL: https://sinetto.example
+      TRUST_PROXY_HEADERS: "1"
+      EMAIL_LOG_ONLY: "1"
+      ADMIN_EMAILS: moderator@e2e.sinetto.test
+      NEXT_TELEMETRY_DISABLED: "1"
+      # From the repository's secrets (Settings → Secrets and variables → Actions).
+      TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+      TMDB_ACCESS_TOKEN: ${{ secrets.TMDB_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Generate the database client
+        run: npx prisma generate
+
+      # next-env.d.ts and the route types aren't in git; Next makes them.
+      - name: Generate Next.js types
+        run: npx next typegen
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Create the test database
+        run: npx prisma db push --skip-generate
+
+      # A fresh sign-in secret for each run: nothing real is ever in this file.
+      - name: Make a sign-in secret for this run
+        run: echo "AUTH_SECRET=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: npm run build
+
+      # The end-to-end tests read films and series from TMDB, so they need its key.
+      - name: Start the server
+        if: env.TMDB_API_KEY != '' || env.TMDB_ACCESS_TOKEN != ''
+        run: |
+          npm run start > server.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:3000/api/health > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          echo "The server didn't start within two minutes."
+          exit 1
+
+      - name: End-to-end tests
+        if: env.TMDB_API_KEY != '' || env.TMDB_ACCESS_TOKEN != ''
+        run: npm run test:e2e
+
+      - name: Note that the end-to-end tests were skipped
+        if: env.TMDB_API_KEY == '' && env.TMDB_ACCESS_TOKEN == ''
+        run: echo "::warning::End-to-end tests skipped. Add a TMDB_API_KEY repository secret to run them."
+
+      - name: Show the server log
+        if: failure()
+        run: cat server.log 2>/dev/null || echo "(no server log)"
