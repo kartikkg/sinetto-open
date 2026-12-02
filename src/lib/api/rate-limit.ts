@@ -60,11 +60,12 @@ export function peekLimit(key: string, limit: number, windowMs: number): LimitRe
  *
  * Next.js doesn't expose the socket address, so this relies on forwarding
  * headers — which a client can forge unless a proxy you control sets them.
- * They are only trusted when TRUST_PROXY_HEADERS=1; otherwise every caller
- * shares one bucket, which still caps total abuse.
+ * They are only trusted when TRUST_PROXY_HEADERS=1, or on Vercel, which
+ * replaces X-Forwarded-For with the visitor's address so it can't be forged;
+ * otherwise every caller shares one bucket, which still caps total abuse.
  */
 export function clientIp(headers: Headers): string {
-  if (process.env.TRUST_PROXY_HEADERS !== "1") return "shared";
+  if (process.env.TRUST_PROXY_HEADERS !== "1" && process.env.VERCEL !== "1") return "shared";
   const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   return forwarded || headers.get("x-real-ip") || "shared";
 }

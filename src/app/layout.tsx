@@ -1,4 +1,5 @@
 import { APP_NAME } from "@/lib/brand";
+import { SITE_URL } from "@/lib/site-url";
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
@@ -26,7 +27,7 @@ export const metadata: Metadata = {
   keywords: ["TV tracker", "movie tracker", "watch history", "episode tracker"],
   authors: [{ name: APP_NAME }],
   creator: APP_NAME,
-  metadataBase: new URL(process.env.AUTH_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(SITE_URL),
   manifest: "/manifest.json",
   applicationName: APP_NAME,
   appleWebApp: {

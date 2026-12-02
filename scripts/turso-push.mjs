@@ -4,9 +4,15 @@
 //   npm run db:turso                         show the changes and apply them
 //   npm run db:turso -- --dry-run            only show them
 //   npm run db:turso -- --accept-data-loss   apply changes that drop data
+//   node scripts/turso-push.mjs --on-deploy  what Vercel's build runs (vercel.json)
 //
 // Reads TURSO_DATABASE_URL and TURSO_AUTH_TOKEN from the environment or
 // .env.vercel. Not .env.local: there they'd point the local dev server at Turso too.
+//
+// --on-deploy keeps the tables in step with each production deploy, so a new
+// site needs no setup by hand. It does nothing for preview deploys (they share
+// the production database, and a branch must not change it) or without Turso.
+// Changes that could delete data still stop the deploy, as below.
 //
 // How: the database's current structure is copied into an empty SQLite file,
 // Prisma writes the SQL that turns that into the schema, and the SQL is run
@@ -20,6 +26,16 @@ import { DatabaseSync } from "node:sqlite";
 
 const args = new Set(process.argv.slice(2));
 const url = process.env.TURSO_DATABASE_URL;
+if (args.has("--on-deploy")) {
+  if (!url) {
+    console.log("Turso tables: no TURSO_DATABASE_URL, so there's nothing to set up.");
+    process.exit(0);
+  }
+  if (process.env.VERCEL_ENV !== "production") {
+    console.log(`Turso tables: left alone for a ${process.env.VERCEL_ENV ?? "non-Vercel"} build; production deploys update them.`);
+    process.exit(0);
+  }
+}
 if (!url) {
   console.error("Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN (in .env.vercel or the environment) first.");
   process.exit(1);

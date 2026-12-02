@@ -7,6 +7,9 @@ TV Time. Run it for yourself, for your friends, or under your own name as your o
 
 **Use it free:** [sinetto.vercel.app](https://sinetto.vercel.app) · **License:** [MIT](LICENSE)
 
+**Run your own:** [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fkartikkg%2Fsinetto-open&project-name=sinetto&repository-name=sinetto&env=TURSO_DATABASE_URL%2CTURSO_AUTH_TOKEN%2CAUTH_SECRET%2CTMDB_API_KEY&envDescription=Your%20Turso%20database%20URL%20and%20token%2C%20a%20random%20secret%20for%20sign-ins%2C%20and%20a%20TMDB%20API%20key.%20The%20README%20explains%20where%20to%20get%20each.&envLink=https%3A%2F%2Fgithub.com%2Fkartikkg%2Fsinetto-open%23deploy-to-vercel-in-a-few-clicks)
+(free, about 10 minutes, no coding: [how it works](#deploy-to-vercel-in-a-few-clicks))
+
 ## An alternative to TV Time
 
 TV Time was one of the biggest show trackers, with more than 26 million downloads. It shut down on
@@ -15,7 +18,8 @@ in two ways:
 
 - **Use it for free** at [sinetto.vercel.app](https://sinetto.vercel.app). There's no paid tier.
 - **Run your own.** The code is MIT-licensed, so anyone can host their own tracker, change it,
-  or rename it. Because the code is open, no company can switch it off for you.
+  or rename it. Because the code is open, no company can switch it off for you. The
+  [Deploy button](#deploy-to-vercel-in-a-few-clicks) sets one up for free without writing any code.
 
 **Bring your history with you.** If you saved your TV Time data export before the shutdown, open
 *Settings → Your data → Import from TV Time or Letterboxd* and choose the ZIP. Your watched episodes, films and watchlist come
@@ -95,9 +99,9 @@ All settings are environment variables. [`.env.example`](.env.example) lists eve
 | Variable | Needed | What it's for |
 | --- | --- | --- |
 | `AUTH_SECRET` | Yes | Signs sessions. Generate one with `openssl rand -base64 32`. |
-| `AUTH_URL` | Yes | The site's public address, e.g. `https://reelbox.example`. |
+| `AUTH_URL` | Yes, except on Vercel | The site's public address, e.g. `https://reelbox.example`. On Vercel it defaults to the production address. |
 | `TMDB_API_KEY` or `TMDB_ACCESS_TOKEN` | Yes | Film and series data. |
-| `DATABASE_URL` | Yes | The SQLite file (`file:./dev.db` locally). |
+| `DATABASE_URL` | Yes, except with Turso | The SQLite file (`file:./dev.db` locally). |
 | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | On Vercel | A hosted database for hosts with no lasting disk. |
 | `NEXT_PUBLIC_APP_NAME` | No | The app's name. Defaults to Sinetto. |
 | `CONTACT_EMAIL` and other `CONTACT_*` | Before launch | Shown on the Contact, Terms and Privacy pages. |
@@ -105,35 +109,67 @@ All settings are environment variables. [`.env.example`](.env.example) lists eve
 | `RESEND_API_KEY`, `EMAIL_FROM` | No | Password-reset emails. |
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | No | "Sign in with Google". |
 | `OMDB_API_KEY` | No | IMDb ratings on title pages. |
-| `TRUST_PROXY_HEADERS` | Behind a proxy | Set to `1` on Vercel or Railway so rate limits work per visitor. |
+| `TRUST_PROXY_HEADERS` | Behind a proxy | Set to `1` on Railway or behind your own proxy so rate limits work per visitor. Automatic on Vercel. |
 | `TMDB_DNS_SERVERS` | Rarely | Resolve TMDB through other DNS servers if your ISP blocks it. |
 
 ## Deploy
 
-### Vercel with Turso (free, for personal use)
+### Deploy to Vercel in a few clicks
 
-Vercel keeps no files between requests, so the database lives on [Turso](https://turso.tech)
-(hosted SQLite) instead of in `prisma/dev.db`. When `TURSO_DATABASE_URL` is set, the app talks to
-it through libSQL ([`src/lib/db/client.ts`](src/lib/db/client.ts)); without it, everything uses
-the SQLite file.
+Free on Vercel's Hobby plan and Turso's free plan, with no coding or terminal needed. You need a
+GitHub account.
 
-1. **Turso:** create a database in the region nearest you, and an auth token for it. Put both in
-   `.env.vercel` (ignored by git) as `TURSO_DATABASE_URL` (the `libsql://…` address) and
-   `TURSO_AUTH_TOKEN`, with the rest of your production settings. Don't put them in `.env.local`,
-   or your local dev server would use the live database.
-2. **Tables:** run `npm run db:turso`. It shows the SQL it runs. Run it again after every schema
-   change, since Vercel doesn't update the database. Changes that drop or rebuild tables stop
-   until you rerun with `--accept-data-loss`.
-3. **Vercel:** import your fork. [`vercel.json`](vercel.json) sets the build command. Add
-   `"regions": ["<region>"]` there with the Vercel region next to your Turso database, since each
-   query is a round trip. Every push to `main` then deploys. On the Hobby plan, Vercel only deploys
-   commits whose author is the Vercel account's own GitHub user, so commit with that account's
-   address (e.g. its `<id>+<login>@users.noreply.github.com` no-reply address).
-4. **Environment variables** (Production; you can paste the contents of `.env.vercel`):
-   `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, a new `AUTH_SECRET`, `AUTH_URL` (your
-   `https://….vercel.app` address), `TMDB_API_KEY` or `TMDB_ACCESS_TOKEN`, and
-   `TRUST_PROXY_HEADERS=1`. Optional: `NEXT_PUBLIC_APP_NAME`, `OMDB_API_KEY`, `ADMIN_EMAILS`,
-   the `CONTACT_*` settings and the Resend settings. Leave `TMDB_DNS_SERVERS` unset.
+1. **Get a TMDB API key.** Sign up at [themoviedb.org](https://www.themoviedb.org/signup), then
+   request a key under [Settings → API](https://www.themoviedb.org/settings/api). Copy the
+   **API Key**.
+2. **Create a Turso database.** Sign up at [turso.tech](https://turso.tech) and create a database.
+   Pick a US East location, since that's where Vercel runs the app by default. Copy its URL
+   (it starts with `libsql://`) and create an auth token for it.
+3. **Make a sign-in secret:** any long random string. Get one from
+   [generate-secret.vercel.app/32](https://generate-secret.vercel.app/32), or run
+   `openssl rand -base64 32`.
+4. **Click** [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fkartikkg%2Fsinetto-open&project-name=sinetto&repository-name=sinetto&env=TURSO_DATABASE_URL%2CTURSO_AUTH_TOKEN%2CAUTH_SECRET%2CTMDB_API_KEY&envDescription=Your%20Turso%20database%20URL%20and%20token%2C%20a%20random%20secret%20for%20sign-ins%2C%20and%20a%20TMDB%20API%20key.%20The%20README%20explains%20where%20to%20get%20each.&envLink=https%3A%2F%2Fgithub.com%2Fkartikkg%2Fsinetto-open%23deploy-to-vercel-in-a-few-clicks).
+   Vercel copies this repository to your GitHub account and asks for four values:
+   `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `AUTH_SECRET` and `TMDB_API_KEY`. Paste them in and
+   press **Deploy**.
+
+The first deploy creates the database tables. When it finishes, open your new site and sign up.
+
+**Afterwards (optional):** in Vercel, go to your project's *Settings → Environment Variables*
+and add:
+- `ADMIN_EMAILS` (your email) to moderate,
+- `NEXT_PUBLIC_APP_NAME` to rename it,
+- the `CONTACT_*` settings for the legal pages,
+- `OMDB_API_KEY`, `AUTH_GOOGLE_ID`/`AUTH_GOOGLE_SECRET` or the Resend settings.
+
+Then redeploy so they take effect. To use a custom domain, add it under *Settings → Domains*.
+Your copy is a separate repository, so it won't change when this one does. To take later
+improvements, merge them in yourself.
+
+### Vercel by hand
+
+The same setup, step by step, for an existing fork. Vercel keeps no files between requests, so the
+database lives on [Turso](https://turso.tech) (hosted SQLite) instead of in `prisma/dev.db`. When
+`TURSO_DATABASE_URL` is set, the app talks to it through libSQL
+([`src/lib/db/client.ts`](src/lib/db/client.ts)). Without it, everything uses the SQLite file.
+
+1. **Turso:** create a database, ideally in the region your Vercel functions run in, and an auth
+   token for it.
+2. **Vercel:** import your fork. [`vercel.json`](vercel.json) sets the build command. Every push
+   to `main` then deploys. On the Hobby plan, Vercel only deploys commits whose author is the
+   Vercel account's own GitHub user, so commit with that account's address (e.g. its
+   `<id>+<login>@users.noreply.github.com` no-reply address). To run the app nearer your
+   database, add `"regions": ["<region>"]` to `vercel.json`, since each query is a round trip.
+3. **Environment variables:** `TURSO_DATABASE_URL` (the `libsql://…` address),
+   `TURSO_AUTH_TOKEN`, `AUTH_SECRET`, and `TMDB_API_KEY` or `TMDB_ACCESS_TOKEN`. Everything else
+   is optional. `AUTH_URL` defaults to the project's production address, and Vercel's
+   forwarding headers are trusted without `TRUST_PROXY_HEADERS`. Leave `TMDB_DNS_SERVERS` unset.
+4. **Tables:** each production deploy brings the database's tables in line with
+   [`prisma/schema.prisma`](prisma/schema.prisma) before building (preview deploys leave them
+   alone). A change that would drop or rebuild a table stops the deploy instead of deleting data.
+   Apply those from your computer: put the two `TURSO_*` values in `.env.vercel` (ignored by git;
+   not `.env.local`, or your local dev server would use the live database), check the SQL with
+   `npm run db:turso -- --dry-run`, then run `npm run db:turso -- --accept-data-loss`.
 
 ### Railway
 
